@@ -1,129 +1,5 @@
-let solver:Solver
-
-interface iDirection{
-    name:string
-    pair:string
-    axis:string
-    isFilled: boolean
-    isAllow: boolean
-    text:string
-    pzpr:string
-}
-
-const P:iDirection = { //pending
-    name:"p",
-    isFilled: false,
-    text:"",
-    pzpr:".",
-    pair:"",
-    axis:"",
-    isAllow: false
-}
-
-const B:iDirection = { //blank
-    name:"b",
-    isFilled: true,
-    text:"・",
-    pzpr:"+",
-    pair:"",
-    axis:"",
-    isAllow:false
-}
-
-const U:iDirection = {
-    name:"u",
-    pair:"d",
-    axis:"x",
-    isFilled: true,
-    text:"↑",
-    pzpr:"1",
-    isAllow: true
-}
-
-const D:iDirection = {
-    name:"d",
-    pair:"u",
-    axis:"x",
-    isFilled: true,
-    text:"↓",
-    pzpr:"2",
-    isAllow: true
-}
-
-const L:iDirection = {
-    name:"l",
-    pair:"r",
-    axis:"y",
-    isFilled: true,
-    text:"←",
-    pzpr:"3",
-    isAllow: true
-}
-
-const R:iDirection = {
-    name:"r",
-    pair:"l",
-    axis:"y",
-    isFilled: true,
-    text:"→",
-    pzpr:"4",
-    isAllow: true
-}
-
-class Direction implements iDirection{
-    name:string
-    pair:string
-    axis:string
-    isFilled: boolean
-    text:string
-    pzpr:string
-    isAllow:boolean
-    constructor(data:iDirection){
-        this.name = data.name
-        this.pair = data.pair
-        this.axis = data.axis
-        this.isFilled = data.isFilled
-        this.text = data.text
-        this.pzpr = data.pzpr
-        this.isAllow = data.isAllow
-    }
-
-    get isPending(){
-        return !this.isFilled
-    }
-
-    toString(){
-        return this.name
-    }
-
-    is(d:Direction){
-        return this.name == d.name
-    }
-
-    isPair(d:Direction){
-        return this.pair == d.name
-    }
-
-    pairDirection():Direction{
-        return dir[this.pair]
-    }
-}
-
-const dir = {
-    P:new Direction(P),
-    B:new Direction(B),
-    L:new Direction(L),
-    R:new Direction(R),
-    U:new Direction(U),
-    D:new Direction(D),
-    l:new Direction(L),
-    r:new Direction(R),
-    u:new Direction(U),
-    d:new Direction(D)
-} as const
-
-
-const dirList = [dir.U,dir.D,dir.L,dir.R]
+import $ from "jquery"
+import {Item, Direction, dir, dirList, DirectionMark} from "./direction"
 
 Array.prototype.unique = function () {
     return this.filter((c, i) => this.indexOf(c) == i)
@@ -140,7 +16,7 @@ class Log {
         this.step = 0
     }
 
-    add(msg, ...roomnos) {
+    add(msg: string, ...roomnos:number[]) {
         roomnos = roomnos || []
         var div = $("<div></div>").html(msg)
         if (roomnos) div.data("roomno", roomnos.join(","))
@@ -150,7 +26,7 @@ class Log {
         this.step++
     }
 
-    sub(msg, ...roomnos) {
+    sub(msg: string, ...roomnos: number[]) {
         roomnos = roomnos || []
         var div = $("<div></div>").html(msg)
         if (roomnos) div.data("roomno", roomnos.join(","))
@@ -200,15 +76,15 @@ class Board {
         return this.rooms.length
     }
 
-    getroom(no) {
+    getroom(no: number) {
         return this.rooms[no]
     }
 
-    getcell(x, y) {
+    getcell(x:number, y:number) {
         return this.list[x][y]
     }
 
-    getCellForNum(n, xmax?) {
+    getCellForNum(n:number, xmax?:number) {
         xmax = xmax || this.bx
         let y = Math.floor(n / xmax)
         let x = n % xmax
@@ -228,10 +104,10 @@ class Board {
         let result:Cell[] = []
         for (let room of this.rooms) {
             let isCorridor = room.isCorridor()
-            if (isCorridor.x && room.d.axis == "x") {
+            if (isCorridor.x && room.d?.axis == "x") {
                 result.push(room.getPendingCells()[0])
             }
-            if (isCorridor.y && room.d.axis == "y") {
+            if (isCorridor.y && room.d?.axis == "y") {
                 result.push(room.getPendingCells()[0])
             }
         }
@@ -273,11 +149,11 @@ class Board {
     }
 
     nothasdirectionroom() {
-        return this.rooms.filter((r) => r.d.isPending)
+        return this.rooms.filter((r) => r.d == null)
     }
 
     nothaspairroom() {
-        return this.rooms.filter((r) => r.d.isFilled && !r.haspair)
+        return this.rooms.filter((r) => r.d != null && !r.haspair)
     }
 
     *[Symbol.iterator]() {
@@ -306,7 +182,7 @@ class Board {
                         td.addClass("br")
                     } else {
                         let cell = this.getcell(j, i)
-                        td.text(cell.content.text)
+                        td.text(cell.content?.text ?? "")
                         if (cell.isq) td.addClass("q")
                         if (cell.br) td.addClass("br")
                         if (cell.bb) td.addClass("bb")
@@ -321,9 +197,10 @@ class Board {
         $("<textarea></textarea>").attr("id", "debug").appendTo($("#board"))
     }
 
-    refresh(step?, rooms?) {
-        if (step === undefined) step = this.log.step
-        rooms = rooms || []
+    refresh(step?:number, rooms?:number[] ) {
+        const _step = step ?? this.log.step
+        const _rooms = rooms ?? []
+        
 
         $("td").removeClass("fill tmp")
         let board = this
@@ -332,20 +209,20 @@ class Board {
             let y = +$(this).attr("id")!.split("_")[2]
             let cell = board.getcell(x, y)
 
-            if (step >= cell.step) {
-                $(e).text(cell.content.text)
-                if (step >= cell.allowstep) {
+            if (_step >= cell.step) {
+                $(e).text(cell.content?.text ?? "")
+                if (_step >= cell.allowstep) {
                     $(e).addClass("fill")
                 }
-            } else if (step >= cell.substep) {
-                let d = cell.room.d.text
+            } else if (_step >= cell.substep) {
+                let d = cell.room.d?.text ?? ""
                 $(e).text(d)
                 $(e).addClass("tmp")
             } else {
                 $(e).text(" ")
             }
 
-            $(e).toggleClass("highlight3", rooms.includes(cell.roomno))
+            $(e).toggleClass("highlight3", _rooms.includes(cell.roomno))
             $(e).toggleClass("highlight1", cell.step == step)
             $(e).toggleClass("highlight2", cell.pairstep == step)
         })
@@ -355,7 +232,7 @@ class Board {
 interface HuntResult{
     blanks: Cells
     blanks2: Cells
-    hit: string
+    hit: "wall" | "pair"
     pairallow: Cell
     opttop: Cell
     options: Cells
@@ -363,18 +240,19 @@ interface HuntResult{
     isCorridor: boolean
 }
 
+type ResultType = "must" | "able" | "not"
 interface ResarchResult{
-    data: string[]
+    data: {[key in DirectionMark]: ResultType}
     mustd: Direction | null
     oned: Direction | null
     onlyd: Direction | null
     isblank: boolean
 }
 
-class Cell {
+class Cell{
     x:number
     y:number
-    content:Direction
+    content: Item | null
     br:boolean
     bb:boolean
     roomno: number
@@ -386,11 +264,11 @@ class Cell {
 
     allowstep:number
     parent:Board
-    dopt:Direction
+    dopt:Direction | null
     constructor(x:number, y:number, parent:Board) {
         this.x = x
         this.y = y
-        this.content = dir.P
+        this.content = null
         this.br = false
         this.bb = false
         this.roomno = 999
@@ -401,7 +279,7 @@ class Cell {
         this.pairstep = 999
         this.allowstep = 999
         this.parent = parent
-        this.dopt = dir.P
+        this.dopt = null
     }
 
     toString(){
@@ -442,16 +320,16 @@ class Cell {
         let x = this.x
         let y = this.y
         switch(d.name){
-            case "u":
+            case "U":
                 return board.list[x].slice(0, y).reverse()
-            case "d":
+            case "D":
                 return board.list[x].slice(y + 1)
-            case "l":
+            case "L":
                 return board.list
                     .map((b) => b[y])
                     .slice(0, x)
                     .reverse()
-            case "r":
+            case "R":
                 return board.list.map((b) => b[y]).slice(x + 1)
             default:
                 return []
@@ -459,21 +337,25 @@ class Cell {
     }
 
     get isPending() {
-        return !this.content.isFilled
+        return this.content == null
     }
 
     get isAllow() {
-        return this.content.isAllow
+        return this.content?.isAllow ?? false
     }
 
     isBlank() {
-        return this.content.name == "b"
+        return this.content?.name == "B"
+    }
+
+    isPair(d: Direction){
+        return this.content !== null && this.content.isPair(d)
     }
 
     left() {
         let board = this.parent
         if (this.x == 0) {
-            return false
+            return null
         } else {
             return board.getcell(this.x - 1, this.y)
         }
@@ -482,7 +364,7 @@ class Cell {
     top() {
         let board = this.parent
         if (this.y == 0) {
-            return false
+            return null
         } else {
             return board.getcell(this.x, this.y - 1)
         }
@@ -491,7 +373,7 @@ class Cell {
     right() {
         let board = this.parent
         if (this.x == board.bx - 1) {
-            return false
+            return null
         } else {
             return board.getcell(this.x + 1, this.y)
         }
@@ -500,7 +382,7 @@ class Cell {
     bottom() {
         let board = this.parent
         if (this.y == board.by - 1) {
-            return false
+            return null
         } else {
             return board.getcell(this.x, this.y + 1)
         }
@@ -529,16 +411,7 @@ class Cell {
         !cell.isReserved(d) &&
         this.room.canMarry(cell.roomno)
     }
-    hunt(d:Direction, debug=false) {
-        let target = this.getTarget(d)
-        let pd = d.pairDirection()
-        let axis = d.axis
-
-        //blanks: 矢印から調べる場合の確定白マス
-        //blanks2: 廊下から調べる場合の確定白マス
-        //options: 矢印の先にある、相方候補になるマス
-        //pendings: 矢印の先の、中身が決まっていないマス
-
+    hunt(d:Item | null, debug=false) {
         let result:HuntResult = {
             blanks: new Cells(),
             blanks2: new Cells(),
@@ -549,6 +422,17 @@ class Cell {
             pendings: new Cells(),
             isCorridor: false,
         }
+        if(d == null || d.type == "blank") return result
+        let target = this.getTarget(d)
+        let pd = d.pairDirection()
+        let axis = d.axis
+
+        //blanks: 矢印から調べる場合の確定白マス
+        //blanks2: 廊下から調べる場合の確定白マス
+        //options: 矢印の先にある、相方候補になるマス
+        //pendings: 矢印の先の、中身が決まっていないマス
+
+
 
         let isDifferentRoom = false
         let nowroomno = this.roomno
@@ -559,7 +443,7 @@ class Cell {
             let canOption = this.canOption(cell, pd)
 
             if (cell.isAllow) { //矢印にぶつかったら
-                if (cell.content.isPair(d)) {
+                if (cell.isPair(d)) {
                     result.hit = "pair"
                     result.pairallow = cell
                 }
@@ -578,7 +462,7 @@ class Cell {
                 }
             } else {
                 if (iscont) {
-                    result.isCorridor = cell.room.isCorridor(this)[axis] && cell.room.d.isPending
+                    result.isCorridor = cell.room.isCorridor(this)[axis] && cell.room.d == null
                 }
                 iscont = false
 
@@ -596,7 +480,7 @@ class Cell {
         return result
     }
 
-    research(d:Direction, debug?) {
+    research(d:Direction, debug?: boolean) {
         let target = this.getTarget(d)
         let pd = d.pairDirection()
         let axis = d.axis
@@ -617,7 +501,7 @@ class Cell {
 
             let canOption = this.canOption(cell, pd)
             if (cell.isAllow) {
-                if (cell.content.isPair(d) && !this.isNeighbor(cell)) {
+                if (cell.isPair(d) && !this.isNeighbor(cell)) {
                     result.hit = "pair"
                 }
                 break
@@ -627,7 +511,7 @@ class Cell {
                 cross++
                 if (cell.room.isCorridor(this)[axis]) {
                     if (cross == 1) break
-                    if (cell.room.d.isFilled) {
+                    if (cell.room.d != null) {
                         if (cell.room.d.isPair(d)) {
                             result.hit = "pairroom" // 自分と向き合う廊下なら終了
                         }
@@ -652,38 +536,49 @@ class Cell {
     }
 
     researchAll() {
-        var dl = dirList
         let r:ResarchResult = {
-            data: [],
+            data: {
+                "U" : "not",
+                "D": "not",
+                "L": "not",
+                "R": "not"
+            },
             mustd: null,
             oned: null,
             onlyd: null,
             isblank: false,
         }
-        for (let d of dl) {
+        const DirByType: {[key in ResultType]: Direction[]} = {
+            "must": [],
+            "able": [],
+            "not": []
+        }
+        for (let d of dirList) {
             let result = this.research(d)
+            let resulttype: ResultType
             if (result.hit == "pair" || result.hit == "pairroom") {
-                r.data.push(result.pendings.length ? "able" : "must")
+                resulttype = result.pendings.length ? "able" : "must"
             } else {
-                r.data.push(result.options.length ? "able" : "not")
+                resulttype = result.options.length ? "able" : "not"
             }
+            r.data[d.name] = resulttype
+            DirByType[resulttype].push(d)
         }
 
-        let m = r.data.filter(d => d == "must").length
-        let a = r.data.filter(d => d == "able").length
-        let n = r.data.filter(d => d == "not").length
+        const list = Object.values(r.data)
 
-        if (m + a == 1) {
-            r.onlyd = dl[r.data.indexOf("must") + r.data.indexOf("able") + 1]
+        if (DirByType.not.length == 3) {
+            r.onlyd = DirByType.must[0] ?? DirByType.able[0]
         }
-        if (m == 1) {
-            r.mustd = dl[r.data.indexOf("must")]
-        } else if (a == 1) {
-            r.oned = dl[r.data.indexOf("able")]
+        if (DirByType.must.length == 1) {
+            r.mustd = DirByType.must[0]
+        } else if (DirByType.able.length == 1) {
+            r.oned = DirByType.able[0]
         }
-        if (n == 4) {
+        if (DirByType.not.length == 4) {
             r.isblank = true
         }
+
         return r
     }
 
@@ -692,7 +587,7 @@ class Cell {
     }
 
     isReserved(d:Direction) {
-        let conda = this.dopt.isFilled && !this.dopt.is(d)
+        let conda = this.dopt != null && !this.dopt.is(d)
         let condb = this.room.isReserved(d)
         return conda || condb
     }
@@ -701,7 +596,7 @@ class Cell {
 class Cells {
     cells:Cell[]
 
-    constructor(array?) {
+    constructor(array: Cell[] = []) {
         array = array || []
         this.cells = array
     }
@@ -732,7 +627,7 @@ class Cells {
         return -1
     }
 
-    concat(cells) {
+    concat(cells: Cells) {
         this.cells = this.cells.concat(cells.cells)
     }
 
@@ -759,8 +654,8 @@ class Room {
     no: number
     cells:Cell[]
     neighbor:number[]
-    d:Direction
-    allow: Cell | null
+    d:Direction | null
+    #allow: Cell | null
     parent: Board
     pairno: number | null
     pairopt: any
@@ -769,18 +664,26 @@ class Room {
         this.no = no
         this.cells = []
         this.neighbor = [no]
-        this.d = dir.P
-        this.allow = null
+        this.d = null
+        this.#allow = null
         this.parent = parent
         this.pairno = null
         this.pairopt = null
     }
 
     get isfill(){
-        return this.allow !== null
+        return this.#allow !== null
     }
 
-    addcell(cell) {
+    get allow(): Cell | null{
+        return this.#allow
+    }
+
+    set allow(cell: Cell | null){
+        this.#allow = cell
+    }
+
+    addcell(cell: Cell) {
         this.cells.push(cell)
         cell.roomno = this.no
     }
@@ -841,14 +744,14 @@ class Room {
         return result
     }
 
-    canMarry(roomno) {
+    canMarry(roomno:number) {
         if (this.pairopt) {
             return this.pairopt.includes(roomno)
         }
         return this.pairno === null || this.pairno == roomno
     }
 
-    marry(roomno) {
+    marry(roomno: number) {
         this.setpairno(roomno)
         this.parent.getroom(roomno).setpairno(this.no)
     }
@@ -857,23 +760,23 @@ class Room {
         return this.pairno !== null
     }
 
-    explore(...cells) {
+    explore(...cells: Cell[]) {
         let target = new Cells()
         for (let cell of cells) {
             this.addcell(cell)
         }
         for (let cell of cells) {
-            if (cell.right() && cell.right().roomno === 999 && !cell.br) {
-                target.push(cell.right())
+            if (cell.right() && cell.right()!.roomno === 999 && !cell.br) {
+                target.push(cell.right()!)
             }
-            if (cell.bottom() && cell.bottom().roomno === 999 && !cell.bb) {
-                target.push(cell.bottom())
+            if (cell.bottom() && cell.bottom()!.roomno === 999 && !cell.bb) {
+                target.push(cell.bottom()!)
             }
-            if (cell.top() && cell.top().roomno === 999 && !cell.top().bb) {
-                target.push(cell.top())
+            if (cell.top() && cell.top()!.roomno === 999 && !cell.top()!.bb) {
+                target.push(cell.top()!)
             }
-            if (cell.left() && cell.left().roomno === 999 && !cell.left().br) {
-                target.push(cell.left())
+            if (cell.left() && cell.left()!.roomno === 999 && !cell.left()!.br) {
+                target.push(cell.left()!)
             }
         }
         target.unique()
@@ -900,7 +803,7 @@ class Room {
     }
 
     isReserved(d:Direction) {
-        return this.d.isFilled && !this.d.is(d)
+        return this.d != null && !this.d.is(d)
     }
 
     *[Symbol.iterator]() {
@@ -909,9 +812,9 @@ class Room {
 }
 
 class IO {
-    mode:string
+    mode:"url"
 
-    constructor(mode){
+    constructor(mode: "url"){
         this.mode = mode
     }
 
@@ -966,7 +869,7 @@ class IO {
             var n = parseInt(btext[i], 36)
             if (n <= 4) {
                 let cell = board.getCellForNum(c)
-                let d = [dir.P, dir.U, dir.D, dir.L, dir.R][n]
+                let d = [dir.U, dir.U, dir.D, dir.L, dir.R][n]
                 cell.allow(d)
                 cell.isq = true
                 c++
@@ -1007,7 +910,7 @@ class IO {
         }
         for (let cell of board.inverted()) {
             if (cell.isq) {
-                txt = txt + cell.content.pzpr
+                txt = txt + cell.content?.pzpr ?? ""
             } else {
                 txt = txt + ". "
             }
@@ -1016,7 +919,7 @@ class IO {
         }
         for (let cell of board.inverted()) {
             if (!cell.isq) {
-                txt = txt + cell.content.pzpr
+                txt = txt + cell.content?.pzpr ?? ""
             } else {
                 txt = txt + ". "
             }
@@ -1042,49 +945,6 @@ class IO {
     }
 }
 
-function find_matching(graph, matching?, result?) {
-    if (!matching) {
-        matching = []
-        matching.length = graph.length
-    }
-    result = result || []
-
-    let target:number|null = null
-
-    for (let i = 0; i < graph.length; i++) {
-        if (graph[i] === null || graph[i] === undefined) {
-            continue
-        }
-        if (graph[i].length >= 1) {
-            target = i
-            if (graph[i].length == 1) break
-        }
-        if (graph[i].length == 0) {
-            return result
-        }
-    }
-
-    if (target === null) {
-        result.push(matching)
-        return result
-    }
-
-    for (let no of graph[target]) {
-        let graph2 = JSON.parse(JSON.stringify(graph))
-        let matching2 = JSON.parse(JSON.stringify(matching))
-
-        for (let i = 0; i < graph2.length; i++) {
-            if (graph2[i] === null) continue
-            graph2[i] = graph2[i].remove(no)
-            graph2[i] = graph2[i].remove(target)
-            if (i == no || i == target) graph2[i] = null
-        }
-        matching2[no] = target
-        matching2[target] = no
-        result = find_matching(graph2, matching2, result)
-    }
-    return result
-}
 
 
 class Solver {
@@ -1110,16 +970,16 @@ class Solver {
 
         $("#log div").click(function () {
             let step = $(this).data("step")
-            let rooms = $(this).data("roomno")
+            let rooms = $(this).data("roomno") as string
 
             $("#log div").removeClass("highlight1")
             $(this).addClass("highlight1")
 
-            rooms = rooms
+            const _rooms = rooms
                 .split(",")
                 .filter((x) => x)
                 .map((x) => +x)
-            _this.board.refresh(step, rooms)
+            _this.board.refresh(step, _rooms)
         })
 
         IO.encodepzpr(this.board)
@@ -1169,7 +1029,7 @@ class Solver {
         for (let allow of board.allow()) {
             if (allow.haspair) continue
 
-            let d = allow.content
+            let d = allow.content as Direction
 
             let result:HuntResult = allow.hunt(d)
 
@@ -1208,7 +1068,7 @@ class Solver {
                     opttop.allow(pd)
                     board.log.add(`\t${opttop}が${pd}に確定(${allow}の唯一の相方候補)`)
                     cnt++
-                } else if (options.isSameRoom() && opttop.room.d.isPending) {
+                } else if (options.isSameRoom() && opttop.room.d != null) {
                     opttop.room.fillBlank(options)
                     opttop.room.setDirection(pd)
                     board.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き`,opttop.roomno)
@@ -1230,7 +1090,7 @@ class Solver {
         let cnt = 0
 
         for (let allow of board.corridorCells()) {
-            let d = allow.room.d
+            let d = allow.room.d as Direction
             let result = allow.hunt(d)
             let pd = d.pairDirection()
 
@@ -1255,7 +1115,7 @@ class Solver {
                     opttop.allow(pd)
                     board.log.add(`\t${opttop}が${pd}に確定(${allow.roomno}番の部屋の唯一の相方候補)`, allow.roomno)
                     cnt++
-                } else if (options.isSameRoom() && opttop.room.d.isPending) {
+                } else if (options.isSameRoom() && opttop.room.d == null) {
                     opttop.room.fillBlank(options)
                     opttop.room.setDirection(pd)
                     allow.room.marry(opttop.roomno)
@@ -1282,8 +1142,8 @@ class Solver {
                 let cell = pendingCells[0]
                 let result = cell.researchAll()
 
-                if (room.d.isFilled) {
-                    cell.allow(room.d)
+                if (room.d != null) {
+                    cell.allow(room.d as Direction)
                     board.log.add("\t" + cell.pos() + "が" + room.d.name + "に確定(未確定マス1、部屋)")
                     cnt++
                 } else if (result.mustd) {
@@ -1352,7 +1212,7 @@ class Solver {
                 rs = r.options
                 if (r.hit == "pair" && r.pairallow.room.canMarry(room.no)) rs.push(r.pairallow)
             } else {
-                let ds = room.d ? [room.d] : [dir.U,dir.B,dir.L,dir.R]
+                let ds = room.d ? [room.d] : [dir.U,dir.D,dir.L,dir.R]
                 rs = new Cells()
                 for (let d of ds) {
                     for (let cell of room.pendingCells()) {
@@ -1370,24 +1230,6 @@ class Solver {
             if (!opt) continue
             option[i] = opt.filter((o) => option[o].includes(i))
         }
-        if (option.filter((o) => o).length < 12 && false) {
-            let matchings = find_matching(option)
-            for (let i = 0; i < option.length; i++) {
-                let opt = matchings.map((m) => m[i]).unique()
-                let n = opt[0]
-                if (n === null || n === undefined) continue
-                if (opt.length == 1) {
-                    if (i < n) {
-                        board.log.sub("\t" + i + "番と" + n + "番はペア", i, n)
-                    }
-                    board.getroom(i).marry(n)
-                    cnt++
-                }
-                board.getroom(i).pairopt = opt
-            }
-        } else {
-            board.log.add("部屋数が多かったのでやめました。")
-        }
 
         return cnt
 	}
@@ -1396,7 +1238,7 @@ class Solver {
 		//名前変えなきゃね
 		var cnt = 0, board = this.board
 		for (let room of board.rooms) {
-			if (room.isfill || room.d.isFilled) continue
+			if (room.isfill || room.d != null) continue
 			let rs:ResarchResult[] = []
 			for (let cell of room.pendingCells()) {
 				rs.push(cell.researchAll())
@@ -1436,7 +1278,7 @@ class Solver {
             let cell = rs.getcell(0)
             room.marry(cell.roomno)
 
-            if (room.d.isFilled && cell.room.d.isPending) {
+            if (room.d != null && cell.room.d == null) {
                 cell.room.setDirection(room.d.pairDirection())
                 board.log.sub(`\t${cell.roomno}番は${room.no}番とペア、${room.d.pair}向き`,cell.roomno,room.no)
             } else {
@@ -1449,50 +1291,5 @@ class Solver {
 	}
 }
 
-function clr() {
-    $("#url").val("")
-    $("#border").val("").focus()
-}
 
-function dispRoomno() {
-    $("td").removeClass("fill tmp")
-    $("td[id]").each(function (i, e) {
-        let x = +$(this).attr("id")!.split("_")[1]
-        let y = +$(this).attr("id")!.split("_")[2]
-        let cell = solver.board.getcell(x, y)
-
-        $(e).text(cell.roomno)
-    })
-}
-
-$(function () {
-    solver = new Solver()
-
-    $("#solve").click(function () {
-        solver.analysis()
-    })
-    $("#clr").click(() => clr())
-    $("#changeInput").click(() => solver.changeInput())
-    $("#manual_menu").click(function () {
-        $("#manual").toggle()
-    })
-    $(window).keydown(function (e) {
-        if (e.keyCode == 38) {
-            var selected = $("div.highlight1")
-            if (selected.length) {
-                selected.prev().click()
-            } else {
-                $("#log div:first").click()
-            }
-            return false
-        } else if (e.keyCode == 40) {
-            var selected = $("div.highlight1")
-            if (selected.length) {
-                selected.next().click()
-            } else {
-                $("#log div:first").click()
-            }
-            return false
-        }
-    })
-})
+export default Solver
