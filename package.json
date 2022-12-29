@@ -17,7 +17,8 @@
   },
   "homepage": "https://github.com/smynudop/toichika-solver#readme",
   "devDependencies": {
-    "@types/jquery": "^3.5.14"
+    "@types/jquery": "^3.5.14",
+    "vite": "^4.0.3"
   },
   "dependencies": {
     "jquery": "^3.6.3"

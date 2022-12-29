@@ -10,13 +10,28 @@ Array.prototype.remove = function (x) {
     if(i>=0)this.splice(i,1)
 }
 
+interface EachLog{
+    msg: string,
+    depth: number,
+    step: number,
+    roomnos: number[]
+}
+
 class Log {
-    step: number
+    step: number = 0
+    logs: EachLog[] = []
     constructor() {
-        this.step = 0
     }
 
     add(msg: string, ...roomnos:number[]) {
+
+        this.logs.push({
+          msg,
+          roomnos,
+          step: this.step,
+          depth: 0  
+        })
+
         roomnos = roomnos || []
         var div = $("<div></div>").html(msg)
         if (roomnos) div.data("roomno", roomnos.join(","))
@@ -27,6 +42,14 @@ class Log {
     }
 
     sub(msg: string, ...roomnos: number[]) {
+
+        this.logs.push({
+          msg,
+          roomnos,
+          step: this.step,
+          depth: 1 
+        })
+
         roomnos = roomnos || []
         var div = $("<div></div>").html(msg)
         if (roomnos) div.data("roomno", roomnos.join(","))
@@ -989,15 +1012,21 @@ class Solver {
         this.board.log.add("開始")
         var a = 1,
             b = 1
+
+            let cnt = 0
         do {
+            let c = 0
             do {
                 this.basicsolve()
                 if (this.board.isfilled) break
                 a = this.checkCorridor() + this.checkRoomPair()
+                if(c++>10) break
             } while (a)
 
             if (this.board.isfilled) break
-            b = this.pickalloption()
+            //b = this.pickalloption()
+
+            if(cnt++>10) break
         } while (b)
         this.board.log.add("終了")
 
@@ -1005,20 +1034,23 @@ class Solver {
 
     basicsolve() {
         var a = 1,b=1,c=1
-
+        let x = 0
         do {
+            let y = 0
             do {
+                let z = 0
                 do {
                     a = this.checkTipOfAllow()
-                } while (a)
+                } while (a && z++ < 5)
                 b = this.checkOneCellLeftRoom()
-            } while (b)
+            } while (b && y++<5)
 
             if (this.board.isfilled) break
 
             this.checkAllCell()
             c = this.checkOneCellLeftRoom()
-        } while (c)
+            
+        } while (c && x++<5)
     }
 
     checkTipOfAllow() {

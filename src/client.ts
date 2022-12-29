@@ -1,5 +1,5 @@
 import Solver from "./toichika"
-
+import $ from "jquery"
 
 let solver: Solver
 
