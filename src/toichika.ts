@@ -1,5 +1,6 @@
-import $ from "jquery"
 import {Item, Direction, dir, dirList, DirectionMark} from "./direction"
+import IO from "./io"
+
 
 Array.prototype.unique = function () {
     return this.filter((c, i) => this.indexOf(c) == i)
@@ -17,7 +18,7 @@ interface EachLog{
     roomnos: number[]
 }
 
-class Log {
+export class Log {
     step: number = 0
     logs: EachLog[] = []
     constructor() {
@@ -31,14 +32,6 @@ class Log {
           step: this.step,
           depth: 0  
         })
-
-        roomnos = roomnos || []
-        var div = $("<div></div>").html(msg)
-        if (roomnos) div.data("roomno", roomnos.join(","))
-        div.data("step", this.step)
-
-        div.appendTo($("#log"))
-        this.step++
     }
 
     sub(msg: string, ...roomnos: number[]) {
@@ -50,14 +43,11 @@ class Log {
           depth: 1 
         })
 
-        roomnos = roomnos || []
-        var div = $("<div></div>").html(msg)
-        if (roomnos) div.data("roomno", roomnos.join(","))
-        div.data("step", this.step)
-        div.addClass("detail")
+    }
 
-        div.appendTo($("#log"))
-        this.step++
+    clear(){
+        this.step = 0
+        this.logs = []
     }
 }
 
@@ -87,8 +77,6 @@ class Board {
         this.detect()
         this.log.add("URLの解析が完了しました。\n")
 
-        this.disp()
-        this.refresh()
     }
 
     get isfilled() {
@@ -186,70 +174,7 @@ class Board {
         }
         yield* ar
     }
-    disp() {
-        $("#board").empty()
 
-        var table = $("<table>")
-        for (let i = -1; i < this.by; i++) {
-            var tr = $("<tr></tr>")
-            for (let j = -1; j < this.bx; j++) {
-                var td = $("<td></td>")
-                if (i < 0) {
-                    if (j >= 0) {
-                        td.text(j)
-                        td.addClass("bb")
-                    }
-                } else {
-                    if (j < 0) {
-                        td.text(i)
-                        td.addClass("br")
-                    } else {
-                        let cell = this.getcell(j, i)
-                        td.text(cell.content?.text ?? "")
-                        if (cell.isq) td.addClass("q")
-                        if (cell.br) td.addClass("br")
-                        if (cell.bb) td.addClass("bb")
-                        td.attr("id", "td_" + j + "_" + i)
-                    }
-                }
-                td.appendTo(tr)
-            }
-            tr.appendTo(table)
-        }
-        table.appendTo($("#board"))
-        $("<textarea></textarea>").attr("id", "debug").appendTo($("#board"))
-    }
-
-    refresh(step?:number, rooms?:number[] ) {
-        const _step = step ?? this.log.step
-        const _rooms = rooms ?? []
-        
-
-        $("td").removeClass("fill tmp")
-        let board = this
-        $("td[id]").each(function (i, e) {
-            let x = +$(this).attr("id")!.split("_")[1]
-            let y = +$(this).attr("id")!.split("_")[2]
-            let cell = board.getcell(x, y)
-
-            if (_step >= cell.step) {
-                $(e).text(cell.content?.text ?? "")
-                if (_step >= cell.allowstep) {
-                    $(e).addClass("fill")
-                }
-            } else if (_step >= cell.substep) {
-                let d = cell.room.d?.text ?? ""
-                $(e).text(d)
-                $(e).addClass("tmp")
-            } else {
-                $(e).text(" ")
-            }
-
-            $(e).toggleClass("highlight3", _rooms.includes(cell.roomno))
-            $(e).toggleClass("highlight1", cell.step == step)
-            $(e).toggleClass("highlight2", cell.pairstep == step)
-        })
-    }
 }
 
 interface HuntResult{
@@ -272,7 +197,7 @@ interface ResarchResult{
     isblank: boolean
 }
 
-class Cell{
+export class Cell{
     x:number
     y:number
     content: Item | null
@@ -303,6 +228,14 @@ class Cell{
         this.allowstep = 999
         this.parent = parent
         this.dopt = null
+    }
+
+    get text(){
+        return this.content?.text ?? ""
+    }
+
+    get roomText(){
+        return this.room.d?.text ?? ""
     }
 
     toString(){
@@ -678,7 +611,7 @@ class Room {
     cells:Cell[]
     neighbor:number[]
     d:Direction | null
-    #allow: Cell | null
+    allow: Cell | null
     parent: Board
     pairno: number | null
     pairopt: any
@@ -688,22 +621,14 @@ class Room {
         this.cells = []
         this.neighbor = [no]
         this.d = null
-        this.#allow = null
+        this.allow = null
         this.parent = parent
         this.pairno = null
         this.pairopt = null
     }
 
     get isfill(){
-        return this.#allow !== null
-    }
-
-    get allow(): Cell | null{
-        return this.#allow
-    }
-
-    set allow(cell: Cell | null){
-        this.#allow = cell
+        return this.allow !== null
     }
 
     addcell(cell: Cell) {
@@ -834,176 +759,20 @@ class Room {
     }
 }
 
-class IO {
-    mode:"url"
 
-    constructor(mode: "url"){
-        this.mode = mode
-    }
-
-    decode() {
-        if (this.mode == "url") {
-            return this.decodeURL()
-        } else {
-            return this.decodeBorder()
-        }
-    }
-
-    decodeURL() {
-        var url = $("#url").val()!
-        $("#log").empty()
-
-        var para = String(url).split("/")
-        let bx = +para[para.length - 3]
-        let by = +para[para.length - 2]
-        var btext = para[para.length - 1]
-
-        let board = new Board(bx, by)
-
-        let vbtextlength = Math.ceil(((bx - 1) * by) / 5)
-        for (let i = 0; i < vbtextlength; i++) {
-            var isb = parseInt(btext[i], 32).toString(2)
-            isb = ("00000" + isb).slice(-5)
-
-            for (let j = 0; j < 5; j++) {
-                if (i * 5 + j >= (bx - 1) * by) break
-                board.getCellForNum(i * 5 + j, bx - 1).br = !!(+isb[j])
-            }
-        }
-
-        btext = btext.slice(vbtextlength)
-
-        let wbtextlength = Math.ceil((bx * (by - 1)) / 5)
-        for (let i = 0; i < wbtextlength; i++) {
-            var isb = parseInt(btext[i], 32).toString(2)
-            isb = ("00000" + isb).slice(-5)
-            for (let j = 0; j < 5; j++) {
-                if (i * 5 + j >= (by - 1) * bx) break
-                board.getCellForNum(i * 5 + j).bb = !!(+isb[j])
-            }
-        }
-
-        btext = btext.slice(wbtextlength)
-
-        board.makeroom()
-
-        var c = 0
-        for (let i = 0; i < btext.length; i++) {
-            var n = parseInt(btext[i], 36)
-            if (n <= 4) {
-                let cell = board.getCellForNum(c)
-                let d = [dir.U, dir.U, dir.D, dir.L, dir.R][n]
-                cell.allow(d)
-                cell.isq = true
-                c++
-            } else {
-                c = c + (n - 4)
-            }
-        }
-
-        return board
-    }
-
-    decodeBorder() {
-        $("#log").empty()
-
-        var border = String($("#border").val()).trim().split("\n")
-        let by = (border.length - 1) / 2
-        let bx = (border[0].length - 1) / 2
-
-        let board = new Board(bx, by)
-
-        for (let cell of board) {
-            let y = cell.y
-            let x = cell.x
-            cell.br = border[y * 2 + 1][x * 2 + 2] != "　"
-            cell.bb = border[y * 2 + 2][x * 2 + 1] != "　"
-        }
-
-        return board
-    }
-
-    static encodepzpr(board:Board) {
-        var txt = ""
-        txt =
-            txt + "pzprv3\ntoichika\n" + board.by + "\n" + board.bx + "\n" + board.roomlength + "\n"
-        for (let cell of board.inverted()) {
-            txt = txt + cell.roomno + " "
-            if (cell.x == board.bx - 1) txt += "\n"
-        }
-        for (let cell of board.inverted()) {
-            if (cell.isq) {
-                txt = txt + cell.content?.pzpr ?? ""
-            } else {
-                txt = txt + ". "
-            }
-
-            if (cell.x == board.bx - 1) txt += "\n"
-        }
-        for (let cell of board.inverted()) {
-            if (!cell.isq) {
-                txt = txt + cell.content?.pzpr ?? ""
-            } else {
-                txt = txt + ". "
-            }
-            if (cell.x == board.bx - 1) txt += "\n"
-        }
-        txt += "\n"
-        txt += 'history:{\n "type": "pzpr",\n "version": 0.4\n}'
-        $("#pzpr").val(txt)
-    }
-
-    static download() {
-        //ファイルを作ってダウンロードします。
-        var txt = String($("textarea").val())
-        var downLoadLink = document.createElement("a")
-        downLoadLink.download = "toichika.txt"
-        downLoadLink.href = URL.createObjectURL(new Blob([txt], { type: "text.plain" }))
-        downLoadLink.dataset.downloadurl = [
-            "text/plain",
-            downLoadLink.download,
-            downLoadLink.href,
-        ].join(":")
-        downLoadLink.click()
-    }
-}
 
 
 
 class Solver {
     board: Board
-    mode: string
-    encoder: IO
 
     constructor() {
         this.board = new Board(1,1)
-        this.mode = "url"
-        this.encoder = new IO("url")
     }
 
     analysis() {
-        this.board = this.encoder.decode()
-        this.board.setup()
-
 
         this.solve()
-        this.board.refresh()
-
-        let _this = this
-
-        $("#log div").click(function () {
-            let step = $(this).data("step")
-            let rooms = $(this).data("roomno") as string
-
-            $("#log div").removeClass("highlight1")
-            $(this).addClass("highlight1")
-
-            const _rooms = rooms
-                .split(",")
-                .filter((x) => x)
-                .map((x) => +x)
-            _this.board.refresh(step, _rooms)
-        })
 
         IO.encodepzpr(this.board)
     }
@@ -1225,11 +994,6 @@ class Solver {
         }
     }
 
-    changeInput() {
-        $("#url").toggle()
-        $("#border").toggle()
-        this.mode = this.mode == "url" ? "border" : "url"
-    }
     pickalloption() {
         let cnt = 0,
             board = this.board
@@ -1324,4 +1088,7 @@ class Solver {
 }
 
 
-export default Solver
+export {
+    Board,
+    Solver
+}
