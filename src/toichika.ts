@@ -11,7 +11,7 @@ Array.prototype.remove = function (x) {
     if(i>=0)this.splice(i,1)
 }
 
-interface EachLog{
+export interface EachLog{
     msg: string,
     depth: number,
     step: number,
@@ -614,7 +614,6 @@ class Room {
     allow: Cell | null
     parent: Board
     pairno: number | null
-    pairopt: any
 
     constructor(no:number, parent:Board) {
         this.no = no
@@ -624,7 +623,6 @@ class Room {
         this.allow = null
         this.parent = parent
         this.pairno = null
-        this.pairopt = null
     }
 
     get isfill(){
@@ -693,9 +691,6 @@ class Room {
     }
 
     canMarry(roomno:number) {
-        if (this.pairopt) {
-            return this.pairopt.includes(roomno)
-        }
         return this.pairno === null || this.pairno == roomno
     }
 

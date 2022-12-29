@@ -8,6 +8,7 @@ import LogVue from "./Log.vue";
 const mode = ref<"url" | "border">("url")
 const url = ref<string>("")
 const border = ref<string>("")
+const step = ref<number>(0)
 const board = ref<Board | null>(null)
 const log = ref<Log>(new Log())
 
@@ -44,9 +45,9 @@ const analysis = () => {
         <input type="button" value="変更" @click="changeInput"><br>
         <input type="button" value="解く！" id="solve" @click="analysis"><br>
         <template v-if="board != null">
-            <board-vue :board="board" :step="0" />
+            <board-vue :board="board" :step="step" />
         </template>
-        <log-vue :log="log" />
+        <log-vue :log="log" v-model:step="step" />
 
         <textarea id="pzpr" style="display: none;"></textarea>
         <input type="button" value="ぱずぷれ形式でDLする" onclick="IO.download()">
