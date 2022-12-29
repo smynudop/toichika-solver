@@ -1,2 +1,4 @@
-tsconfig.json
 tsconfig.tsbuildinfo
+/**/*.js
+/**/*.map
+node_modules/

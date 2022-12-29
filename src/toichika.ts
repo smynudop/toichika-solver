@@ -109,7 +109,7 @@ class Direction implements iDirection{
     }
 }
 
-const dir:{[key:string]:Direction} = {
+const dir = {
     P:new Direction(P),
     B:new Direction(B),
     L:new Direction(L),
@@ -120,7 +120,7 @@ const dir:{[key:string]:Direction} = {
     r:new Direction(R),
     u:new Direction(U),
     d:new Direction(D)
-}
+} as const
 
 
 const dirList = [dir.U,dir.D,dir.L,dir.R]
@@ -958,6 +958,8 @@ class IO {
         }
 
         btext = btext.slice(wbtextlength)
+
+        board.makeroom()
 
         var c = 0
         for (let i = 0; i < btext.length; i++) {
