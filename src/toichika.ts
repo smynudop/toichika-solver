@@ -56,7 +56,6 @@ class Board {
     by:number
     list:Cell[][]
     rooms:Room[]
-    log: Log
     constructor(bx:number, by:number) {
         this.bx = bx
         this.by = by
@@ -69,14 +68,20 @@ class Board {
             this.list.push(ar)
         }
         this.rooms = []
-        this.log = new Log()
+    }
+
+    clone(log: Log): Board{
+        const board = new Board(this.bx, this.by)
+        for(const cell of board){
+            cell.apply(this.getcell(cell.x, cell.y))
+        }
+        board.rooms = this.rooms.map(r => r.clone(board))
+        return board
     }
 
     setup(){
         this.makeroom()
         this.detect()
-        this.log.add("URLの解析が完了しました。\n")
-
     }
 
     get isfilled() {
@@ -230,6 +235,20 @@ export class Cell{
         this.dopt = null
     }
 
+    apply(cell: Cell) {
+        this.content = cell.content
+        this.br = cell.br
+        this.bb = cell.bb
+        this.roomno = cell.roomno
+        this.isq = cell.isq
+        this.haspair = cell.haspair
+        this.step = cell.step
+        this.substep = cell.substep
+        this.pairstep = cell.pairstep
+        this.allowstep = cell.allowstep
+        this.dopt = cell.dopt
+    }
+
     get text(){
         return this.content?.text ?? ""
     }
@@ -247,23 +266,23 @@ export class Cell{
         cell.room.addNeighbor(this.room)
     }
 
-    blank() {
+    blank(step:number) {
         this.content = dir.B
-        this.step = this.parent.log.step
+        this.step = step
     }
 
-    allow(d:Direction) {
+    allow(d:Direction, step: number) {
         this.content = d
-        this.step = this.parent.log.step
+        this.step = step
 
         let room = this.room
 
-        room.setDirection(d)
+        room.setDirection(d, step)
         room.allow = this
-        room.fillBlank()
+        room.fillBlank(step)
 
         for (let cell of room) {
-            cell.allowstep = this.parent.log.step
+            cell.allowstep = step
         }
     }
 
@@ -344,14 +363,14 @@ export class Cell{
         }
     }
 
-    marry(cell:Cell) {
+    marry(cell:Cell, step: number) {
         this.haspair = true
         cell.haspair = true
 
         this.room.marry(cell.roomno)
 
-        this.pairstep = this.parent.log.step
-        cell.pairstep = this.parent.log.step
+        this.pairstep = step
+        cell.pairstep = step
     }
 
     pos() {
@@ -591,9 +610,9 @@ class Cells {
         return this.cells[no]
     }
 
-    blank() {
+    blank(step: number) {
         for (let cell of this.cells) {
-            cell.blank()
+            cell.blank(step)
         }
     }
 
@@ -625,6 +644,17 @@ class Room {
         this.pairno = null
     }
 
+    clone(parent: Board): Room{
+        const room = new Room(this.no, parent)
+        room.neighbor = this.neighbor.slice()
+        room.d = this.d
+        room.cells = parent.list.flat().filter(x => x.roomno == this.no)
+        room.allow = this.allow
+        room.pairno = this.pairno
+
+        return room
+    }
+
     get isfill(){
         return this.allow !== null
     }
@@ -647,11 +677,11 @@ class Room {
         return this.cells.filter((c) => c.isPending)
     }
 
-    fillBlank(exclusion?: Cells) {
+    fillBlank(step: number,exclusion?: Cells) {
         exclusion = exclusion || new Cells()
         for (let cell of this.cells) {
             if(exclusion.includes(cell))continue
-            if (cell.isPending) cell.blank()
+            if (cell.isPending) cell.blank(step)
         }
     }
 
@@ -726,10 +756,10 @@ class Room {
         if (target.length) this.explore(...target)
     }
 
-    setDirection(d:Direction) {
+    setDirection(d:Direction, step: number) {
         this.d = d
         for (let cell of this) {
-            if (cell.substep == 999) cell.substep = this.parent.log.step
+            if (cell.substep == 999) cell.substep = step
         }
     }
 
@@ -760,9 +790,11 @@ class Room {
 
 class Solver {
     board: Board
+    log: Log
 
     constructor() {
         this.board = new Board(1,1)
+        this.log = new Log()
     }
 
     analysis() {
@@ -773,7 +805,7 @@ class Solver {
     }
 
     solve() {
-        this.board.log.add("開始")
+        this.log.add("開始")
         var a = 1,
             b = 1
 
@@ -792,7 +824,7 @@ class Solver {
 
             if(cnt++>10) break
         } while (b)
-        this.board.log.add("終了")
+        this.log.add("終了")
 
     }
 
@@ -819,10 +851,9 @@ class Solver {
 
     checkTipOfAllow() {
         //ペアのいない矢印の先を探索します。
-        let board = this.board
         let cnt = 0
 
-        for (let allow of board.allow()) {
+        for (let allow of this.board.allow()) {
             if (allow.haspair) continue
 
             let d = allow.content as Direction
@@ -837,44 +868,44 @@ class Solver {
             let pair = result.pairallow
             let opttop = result.opttop
 
-            blanks.blank()
+            blanks.blank(this.log.step)
 
             if (result.hit == "pair") {
                 if (options.length == 0) {
-                    allow.marry(pair)
-                    board.log.sub(
+                    allow.marry(pair, this.log.step)
+                    this.log.sub(
                         `\t${allow}と${pair}はペア(間に未確定マスがない)`
                     )
                     cnt++
                 } else if (pendings.isSameRoom()) {
-                    allow.marry(pair)
-                    pendings.blank()
-                    board.log.sub(
+                    allow.marry(pair, this.log.step)
+                    pendings.blank(this.log.step)
+                this.log.sub(
                         `\t${allow}と${pair}はペア(間の未確定マスが1部屋)`
                     )
                     cnt++
                 } else if (isCorridor) {
-                    opttop.room.setDirection(pd)
-                    board.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き(廊下)`,opttop.roomno)
+                    opttop.room.setDirection(pd, this.log.step)
+                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き(廊下)`,opttop.roomno)
                     cnt++
                 }
             } else {
                 if (options.length == 1) {
-                    allow.marry(opttop)
-                    opttop.allow(pd)
-                    board.log.add(`\t${opttop}が${pd}に確定(${allow}の唯一の相方候補)`)
+                    allow.marry(opttop, this.log.step)
+                    opttop.allow(pd, this.log.step)
+                    this.log.add(`\t${opttop}が${pd}に確定(${allow}の唯一の相方候補)`)
                     cnt++
                 } else if (options.isSameRoom() && opttop.room.d != null) {
-                    opttop.room.fillBlank(options)
-                    opttop.room.setDirection(pd)
-                    board.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き`,opttop.roomno)
+                    opttop.room.fillBlank(this.log.step, options)
+                    opttop.room.setDirection(pd, this.log.step)
+                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き`,opttop.roomno)
                     cnt++
                 } else if (blanks.length > 0) {
-                    board.log.sub("\t矢印の先の白マスを" + blanks.length + "個確定")
+                    this.log.sub("\t矢印の先の白マスを" + blanks.length + "個確定")
                     cnt++
                 } else if (isCorridor) {
-                    opttop.room.setDirection(pd)
-                    board.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き(廊下)`,opttop.roomno)
+                    opttop.room.setDirection(pd, this.log.step)
+                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き(廊下)`,opttop.roomno)
                 }
             }
         }
@@ -882,10 +913,9 @@ class Solver {
     }
 
     checkTipOfCorridor() {
-        let board = this.board
         let cnt = 0
 
-        for (let allow of board.corridorCells()) {
+        for (let allow of this.board.corridorCells()) {
             let d = allow.room.d as Direction
             let result = allow.hunt(d)
             let pd = d.pairDirection()
@@ -894,36 +924,36 @@ class Solver {
             let isCorridor = result.isCorridor
             let opttop = result.opttop
 
-            result.blanks2.blank()
+            result.blanks2.blank(this.log.step)
 
             if (result.hit == "pair") {
                 if (!isCorridor) continue
 
-                opttop.room.setDirection(pd)
+                opttop.room.setDirection(pd, this.log.step)
                 allow.room.marry(opttop.roomno)
-                board.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き(廊下)`,
+                this.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き(廊下)`,
                     opttop.roomno,
                     allow.roomno
                 )
                 cnt++
             } else {
                 if (options.length == 1) {
-                    opttop.allow(pd)
-                    board.log.add(`\t${opttop}が${pd}に確定(${allow.roomno}番の部屋の唯一の相方候補)`, allow.roomno)
+                    opttop.allow(pd, this.log.step)
+                    this.log.add(`\t${opttop}が${pd}に確定(${allow.roomno}番の部屋の唯一の相方候補)`, allow.roomno)
                     cnt++
                 } else if (options.isSameRoom() && opttop.room.d == null) {
-                    opttop.room.fillBlank(options)
-                    opttop.room.setDirection(pd)
+                    opttop.room.fillBlank(this.log.step, options)
+                    opttop.room.setDirection(pd, this.log.step, )
                     allow.room.marry(opttop.roomno)
-                    board.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き`,opttop.roomno,allow.roomno)
+                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き`,opttop.roomno,allow.roomno)
                     cnt++
                 } else if (result.blanks2.length > 0) {
-                    board.log.sub("\t廊下の先の白マスを" + result.blanks2.length + "個確定")
+                    this.log.sub("\t廊下の先の白マスを" + result.blanks2.length + "個確定")
                     cnt++
                 } else if (isCorridor) {
-                    opttop.room.setDirection(pd)
+                    opttop.room.setDirection(pd, this.log.step, )
                     allow.room.marry(opttop.roomno)
-                    board.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き(廊下)`,opttop.roomno,allow.roomno)
+                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き(廊下)`,opttop.roomno,allow.roomno)
                 }
             }
         }
@@ -939,12 +969,12 @@ class Solver {
                 let result = cell.researchAll()
 
                 if (room.d != null) {
-                    cell.allow(room.d as Direction)
-                    board.log.add("\t" + cell.pos() + "が" + room.d.name + "に確定(未確定マス1、部屋)")
+                    cell.allow(room.d, this.log.step)
+                    this.log.add("\t" + cell.pos() + "が" + room.d.name + "に確定(未確定マス1、部屋)")
                     cnt++
                 } else if (result.mustd) {
-                    cell.allow(result.mustd)
-                    board.log.add(
+                    cell.allow(result.mustd, this.log.step)
+                    this.log.add(
                         "\t" +
                             cell.pos() +
                             "が" +
@@ -953,8 +983,8 @@ class Solver {
                     )
                     cnt++
                 } else if (result.oned) {
-                    cell.allow(result.oned)
-                    board.log.add(
+                    cell.allow(result.oned, this.log.step)
+                    this.log.add(
                         "\t" +
                             cell.pos() +
                             "が" +
@@ -977,7 +1007,7 @@ class Solver {
             let result = cell.researchAll()
 
             if (result.isblank) {
-                cell.blank()
+                cell.blank(this.log.step)
                 cnt++
             }
             if (result.mustd) {
@@ -985,14 +1015,14 @@ class Solver {
             }
         }
         if (cnt) {
-            board.log.add("\t全探索により" + cnt + "マスの白マスを確定")
+            this.log.add("\t全探索により" + cnt + "マスの白マスを確定")
         }
     }
 
     pickalloption() {
         let cnt = 0,
             board = this.board
-        board.log.sub("ペアになりうる部屋をごにょごにょします(難しい処理)")
+        this.log.sub("ペアになりうる部屋をごにょごにょします(難しい処理)")
         let option:number[][] = []
         for (let room of board.rooms) {
             if (room.haspair()) continue
@@ -1038,9 +1068,9 @@ class Solver {
 				continue
 			}
 			if (rs.every((r) => r.onlyd == rs[0].onlyd) && rs[0].onlyd) {
-				room.setDirection(rs[0].onlyd)
+				room.setDirection(rs[0].onlyd, this.log.step)
 				cnt++
-				board.log.sub("\t" + room.no + "番の部屋は" + room.d + "向き(全調査)", room.no)
+				this.log.sub("\t" + room.no + "番の部屋は" + room.d + "向き(全調査)", room.no)
 			}
 		}
 		this.checkTipOfCorridor()
@@ -1070,10 +1100,10 @@ class Solver {
             room.marry(cell.roomno)
 
             if (room.d != null && cell.room.d == null) {
-                cell.room.setDirection(room.d.pairDirection())
-                board.log.sub(`\t${cell.roomno}番は${room.no}番とペア、${room.d.pair}向き`,cell.roomno,room.no)
+                cell.room.setDirection(room.d.pairDirection(), this.log.step)
+                this.log.sub(`\t${cell.roomno}番は${room.no}番とペア、${room.d.pair}向き`,cell.roomno,room.no)
             } else {
-                board.log.sub(`\t${cell.roomno}番は${room.no}番とペア`,cell.roomno,room.no)
+                this.log.sub(`\t${cell.roomno}番は${room.no}番とペア`,cell.roomno,room.no)
             }
             cnt++
 			
