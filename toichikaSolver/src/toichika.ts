@@ -11,12 +11,21 @@ Array.prototype.remove = function (x) {
     if(i>=0)this.splice(i,1)
 }
 
+interface LogOption{
+    roomnos?: number[]
+    pairCell?: Cell[]
+    allowRoom?: number
+    setDirectionRoom?: number
+    confirmCells?: Cell[]
+}
+
 export interface EachLog{
     msg: string,
     depth: number,
     step: number,
-    roomnos: number[]
+    option: LogOption
 }
+
 
 export class Log {
     step: number = 0
@@ -24,21 +33,21 @@ export class Log {
     constructor() {
     }
 
-    add(msg: string, ...roomnos:number[]) {
+    add(msg: string, option?: LogOption) {
 
         this.logs.push({
           msg,
-          roomnos,
+          option: option ?? {},
           step: this.step,
           depth: 0  
         })
     }
 
-    sub(msg: string, ...roomnos: number[]) {
+    sub(msg: string, option?: LogOption) {
 
         this.logs.push({
           msg,
-          roomnos,
+          option: option ?? {},
           step: this.step,
           depth: 1 
         })
@@ -211,11 +220,7 @@ export class Cell{
     roomno: number
     isq:boolean
     haspair: boolean
-    step:number
-    substep:number
-    pairstep:number
 
-    allowstep:number
     parent:Board
     dopt:Direction | null
     constructor(x:number, y:number, parent:Board) {
@@ -227,10 +232,6 @@ export class Cell{
         this.roomno = 999
         this.isq = false
         this.haspair = false
-        this.step = 999
-        this.substep = 999
-        this.pairstep = 999
-        this.allowstep = 999
         this.parent = parent
         this.dopt = null
     }
@@ -242,10 +243,6 @@ export class Cell{
         this.roomno = cell.roomno
         this.isq = cell.isq
         this.haspair = cell.haspair
-        this.step = cell.step
-        this.substep = cell.substep
-        this.pairstep = cell.pairstep
-        this.allowstep = cell.allowstep
         this.dopt = cell.dopt
     }
 
@@ -266,24 +263,18 @@ export class Cell{
         cell.room.addNeighbor(this.room)
     }
 
-    blank(step:number) {
+    blank() {
         this.content = dir.B
-        this.step = step
     }
 
-    allow(d:Direction, step: number) {
+    setAllow(d:Direction) {
         this.content = d
-        this.step = step
 
         let room = this.room
 
-        room.setDirection(d, step)
+        room.setDirection(d)
         room.allow = this
-        room.fillBlank(step)
-
-        for (let cell of room) {
-            cell.allowstep = step
-        }
+        room.fillBlank()
     }
 
     get room() {
@@ -363,14 +354,11 @@ export class Cell{
         }
     }
 
-    marry(cell:Cell, step: number) {
+    marry(cell:Cell) {
         this.haspair = true
         cell.haspair = true
 
         this.room.marry(cell.roomno)
-
-        this.pairstep = step
-        cell.pairstep = step
     }
 
     pos() {
@@ -610,9 +598,9 @@ class Cells {
         return this.cells[no]
     }
 
-    blank(step: number) {
+    blank() {
         for (let cell of this.cells) {
-            cell.blank(step)
+            cell.blank()
         }
     }
 
@@ -677,11 +665,11 @@ class Room {
         return this.cells.filter((c) => c.isPending)
     }
 
-    fillBlank(step: number,exclusion?: Cells) {
+    fillBlank(exclusion?: Cells) {
         exclusion = exclusion || new Cells()
         for (let cell of this.cells) {
             if(exclusion.includes(cell))continue
-            if (cell.isPending) cell.blank(step)
+            if (cell.isPending) cell.blank()
         }
     }
 
@@ -756,11 +744,8 @@ class Room {
         if (target.length) this.explore(...target)
     }
 
-    setDirection(d:Direction, step: number) {
+    setDirection(d:Direction) {
         this.d = d
-        for (let cell of this) {
-            if (cell.substep == 999) cell.substep = step
-        }
     }
 
     pendingCells() {
@@ -868,44 +853,64 @@ class Solver {
             let pair = result.pairallow
             let opttop = result.opttop
 
-            blanks.blank(this.log.step)
+            blanks.blank()
 
             if (result.hit == "pair") {
                 if (options.length == 0) {
-                    allow.marry(pair, this.log.step)
+                    allow.marry(pair)
                     this.log.sub(
-                        `\t${allow}と${pair}はペア(間に未確定マスがない)`
+                        `\t${allow}と${pair}はペア(間に未確定マスがない)`,
+                        { pairCell: [allow, pair]}
                     )
                     cnt++
                 } else if (pendings.isSameRoom()) {
-                    allow.marry(pair, this.log.step)
-                    pendings.blank(this.log.step)
-                this.log.sub(
-                        `\t${allow}と${pair}はペア(間の未確定マスが1部屋)`
+                    allow.marry(pair)
+                    pendings.blank()
+                    this.log.sub(
+                        `\t${allow}と${pair}はペア(間の未確定マスが1部屋)`,
+                        { pairCell: [allow, pair],
+                        confirmCells: pendings.cells}
+
                     )
                     cnt++
                 } else if (isCorridor) {
-                    opttop.room.setDirection(pd, this.log.step)
-                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き(廊下)`,opttop.roomno)
+                    opttop.room.setDirection(pd)
+                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き(廊下)`,{
+                        roomnos: [opttop.roomno],
+                        setDirectionRoom: opttop.roomno
+                    })
                     cnt++
                 }
             } else {
                 if (options.length == 1) {
-                    allow.marry(opttop, this.log.step)
-                    opttop.allow(pd, this.log.step)
-                    this.log.add(`\t${opttop}が${pd}に確定(${allow}の唯一の相方候補)`)
+                    allow.marry(opttop)
+                    opttop.setAllow(pd)
+                    this.log.add(`\t${opttop}が${pd}に確定(${allow}の唯一の相方候補)`, {
+                        pairCell: [allow, opttop],
+                        allowRoom: opttop.roomno,
+                        confirmCells: [opttop]
+                    })
                     cnt++
                 } else if (options.isSameRoom() && opttop.room.d != null) {
-                    opttop.room.fillBlank(this.log.step, options)
-                    opttop.room.setDirection(pd, this.log.step)
-                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き`,opttop.roomno)
+                    opttop.room.fillBlank(options)
+                    opttop.room.setDirection(pd)
+                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き`,{
+                        roomnos: [opttop.roomno],
+                        setDirectionRoom: opttop.roomno,
+                        confirmCells: opttop.room.cells
+                    })
                     cnt++
                 } else if (blanks.length > 0) {
-                    this.log.sub("\t矢印の先の白マスを" + blanks.length + "個確定")
+                    this.log.sub("\t矢印の先の白マスを" + blanks.length + "個確定", {
+                        confirmCells: blanks.cells
+                    })
                     cnt++
                 } else if (isCorridor) {
-                    opttop.room.setDirection(pd, this.log.step)
-                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き(廊下)`,opttop.roomno)
+                    opttop.room.setDirection(pd)
+                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow}とペア、${pd}向き(廊下)`,{
+                        roomnos: [opttop.roomno],
+                        setDirectionRoom: opttop.roomno
+                    })
                 }
             }
         }
@@ -924,36 +929,46 @@ class Solver {
             let isCorridor = result.isCorridor
             let opttop = result.opttop
 
-            result.blanks2.blank(this.log.step)
+            result.blanks2.blank()
 
             if (result.hit == "pair") {
                 if (!isCorridor) continue
 
-                opttop.room.setDirection(pd, this.log.step)
+                opttop.room.setDirection(pd)
                 allow.room.marry(opttop.roomno)
-                this.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き(廊下)`,
-                    opttop.roomno,
-                    allow.roomno
-                )
+                this.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き(廊下)`,{
+                    roomnos: [opttop.roomno, allow.roomno],
+                })
                 cnt++
             } else {
                 if (options.length == 1) {
-                    opttop.allow(pd, this.log.step)
-                    this.log.add(`\t${opttop}が${pd}に確定(${allow.roomno}番の部屋の唯一の相方候補)`, allow.roomno)
+                    opttop.setAllow(pd)
+                    this.log.add(`\t${opttop}が${pd}に確定(${allow.roomno}番の部屋の唯一の相方候補)`,{
+                    roomnos: [allow.roomno],
+                    allowRoom: opttop.roomno,
+                    confirmCells: [opttop]
+                })
                     cnt++
                 } else if (options.isSameRoom() && opttop.room.d == null) {
-                    opttop.room.fillBlank(this.log.step, options)
-                    opttop.room.setDirection(pd, this.log.step, )
+                    opttop.room.fillBlank(options)
+                    opttop.room.setDirection(pd)
                     allow.room.marry(opttop.roomno)
-                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き`,opttop.roomno,allow.roomno)
+                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き`,{
+                        roomnos: [opttop.roomno, allow.roomno],
+                        confirmCells: opttop.room.cells
+                    })
                     cnt++
                 } else if (result.blanks2.length > 0) {
-                    this.log.sub("\t廊下の先の白マスを" + result.blanks2.length + "個確定")
+                    this.log.sub("\t廊下の先の白マスを" + result.blanks2.length + "個確定",{
+                        confirmCells: result.blanks2.cells
+                    })
                     cnt++
                 } else if (isCorridor) {
-                    opttop.room.setDirection(pd, this.log.step, )
+                    opttop.room.setDirection(pd)
                     allow.room.marry(opttop.roomno)
-                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き(廊下)`,opttop.roomno,allow.roomno)
+                    this.log.sub(`\t${opttop.roomno}番の部屋は${allow.roomno}とペア、${pd}向き(廊下)`,{
+                        roomnos: [opttop.roomno, allow.roomno]
+                    })
                 }
             }
         }
@@ -969,27 +984,26 @@ class Solver {
                 let result = cell.researchAll()
 
                 if (room.d != null) {
-                    cell.allow(room.d, this.log.step)
-                    this.log.add("\t" + cell.pos() + "が" + room.d.name + "に確定(未確定マス1、部屋)")
+                    cell.setAllow(room.d)
+                    this.log.add(`\t${cell}が${room.d}に確定(未確定マス1、部屋)`,{ 
+                        allowRoom: cell.roomno,
+                        confirmCells: [cell]
+                    })
                     cnt++
                 } else if (result.mustd) {
-                    cell.allow(result.mustd, this.log.step)
-                    this.log.add(
-                        "\t" +
-                            cell.pos() +
-                            "が" +
-                            result.mustd +
-                            "に確定(未確定マス1、このマスを指す矢印あり)"
+                    cell.setAllow(result.mustd)
+                    this.log.add(`\t${cell}が${result.mustd}に確定(未確定マス1、このマスを指す矢印あり)`,{
+                            allowRoom: cell.roomno,
+                            confirmCells: [cell]
+                        }
                     )
                     cnt++
                 } else if (result.oned) {
-                    cell.allow(result.oned, this.log.step)
-                    this.log.add(
-                        "\t" +
-                            cell.pos() +
-                            "が" +
-                            result.oned +
-                            "に確定(未確定マス1、この方向にしか入らない)"
+                    cell.setAllow(result.oned)
+                    this.log.add(`\t${cell}が${result.oned}に確定(未確定マス1、この方向にしか入らない)`,{
+                            allowRoom: cell.roomno,
+                            confirmCells: [cell]
+                        }
                     )
                     cnt++
                 }
@@ -998,24 +1012,27 @@ class Solver {
         return cnt
     }
     checkAllCell() {
-        let cnt = 0,
-            board = this.board 
 
-        for (let cell of board) {
+
+        const blankCells = new Cells()
+
+        for (let cell of this.board) {
             if (!cell.isPending) continue
 
             let result = cell.researchAll()
 
             if (result.isblank) {
-                cell.blank(this.log.step)
-                cnt++
+                blankCells.push(cell)
             }
             if (result.mustd) {
                 cell.setdopt(result.mustd)
             }
         }
-        if (cnt) {
-            this.log.add("\t全探索により" + cnt + "マスの白マスを確定")
+        if (blankCells.length > 0) {
+            blankCells.blank()
+            this.log.add(`\t全探索により${blankCells.length}マスの白マスを確定`, {
+                confirmCells: blankCells.cells
+            })
         }
     }
 
@@ -1068,9 +1085,12 @@ class Solver {
 				continue
 			}
 			if (rs.every((r) => r.onlyd == rs[0].onlyd) && rs[0].onlyd) {
-				room.setDirection(rs[0].onlyd, this.log.step)
+				room.setDirection(rs[0].onlyd)
 				cnt++
-				this.log.sub("\t" + room.no + "番の部屋は" + room.d + "向き(全調査)", room.no)
+				this.log.sub(`\t${room.no}番の部屋は${room.d}向き(全調査)`,{
+                    roomnos: [room.no],
+                    setDirectionRoom: room.no
+                })
 			}
 		}
 		this.checkTipOfCorridor()
@@ -1100,10 +1120,15 @@ class Solver {
             room.marry(cell.roomno)
 
             if (room.d != null && cell.room.d == null) {
-                cell.room.setDirection(room.d.pairDirection(), this.log.step)
-                this.log.sub(`\t${cell.roomno}番は${room.no}番とペア、${room.d.pair}向き`,cell.roomno,room.no)
+                cell.room.setDirection(room.d.pairDirection())
+                this.log.sub(`\t${cell.roomno}番は${room.no}番とペア、${room.d.pair}向き`,{
+                    roomnos: [cell.roomno, room.no],
+                    setDirectionRoom: cell.roomno
+                })
             } else {
-                this.log.sub(`\t${cell.roomno}番は${room.no}番とペア`,cell.roomno,room.no)
+                this.log.sub(`\t${cell.roomno}番は${room.no}番とペア`,{
+                    roomnos: [cell.roomno, room.no]
+                })
             }
             cnt++
 			
